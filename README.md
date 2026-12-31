@@ -2,12 +2,9 @@
 
 This repo contains a singlepage HTML app, rendered with MiniMax M2.7.
 
+▶ Live Demo: [Open Gear City in your browser](https://admantium-sg.github.io/gear-city-minimax/)
+
 Inspiration: [Gear City Reddit](https://www.reddit.com/r/LocalLLaMA/comments/1yfl493/qwen435b_is_insane/)
-
-## The city
-
-- [index.html](index.html) — the app: one page with the layers of gears, the people, the vehicles, the shops, the nightlife and the day and night cycle
-- [SPEC.md](SPEC.md) — the design of the city, written before the code
 
 ## Model specs
 
