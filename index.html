@@ -82,6 +82,23 @@ const GEAR_MATH = {
   elevatorTravel(time, bottom, top, period) {
     const phase = (time / period) % 1;
     return ((top - bottom) * (1 - Math.cos(phase * Math.PI * 2))) / 2;
+  },
+  trainLayout(module, sunTeeth, planetTeeth) {
+    const planetRadius = (module * planetTeeth) / 2;
+    const orbit = (module * sunTeeth) / 2 + planetRadius;
+    const clearance = 2 * module * 0.46 + 0.06;
+    const maxTeeth = Math.max(4, Math.floor(((planetRadius - clearance) * 2) / module));
+    const teeth = [0, 1, 2, 3, 4].map((i) => Math.max(4, maxTeeth - i));
+    let angle = 2 * Math.asin((planetRadius + (module * teeth[0]) / 2) / (2 * orbit));
+    const layout = [];
+    for (let i = 0; i < teeth.length; i++) {
+      if (i > 0) {
+        const previous = (module * teeth[i - 1]) / 2;
+        angle += 2 * Math.asin((previous + (module * teeth[i]) / 2) / (2 * orbit));
+      }
+      layout.push({ teeth: teeth[i], x: orbit * Math.cos(angle), y: orbit * Math.sin(angle) });
+    }
+    return layout;
   }
 };
 
@@ -814,25 +831,16 @@ for (let index = 0; index < LAYERS.length; index++) {
   planetShaft.castShadow = true;
   truss.add(planetShaft);
 
-  const deckFlat = flatFrame(deck, 0, 0, 0);
-  const layShaftGear = makeGear(truss, { teeth: 4, thickness: 0.9, material: materials.brass, x: orbit, y: 0, z: -3.5 });
-  const trainRadius = 9.5;
-  const trainTeeth = [4, 6, 8, 5];
-  let trainAngle = Math.acos((trainRadius * trainRadius + orbit * orbit - 10.24) / (2 * trainRadius * orbit));
-  let trainParent = layShaftGear;
+  const trainPlan = GEAR_MATH.trainLayout(MODULE, layer.sun, layer.planet);
+  let trainParent = planetGear;
   const train = [];
-  for (let i = 0; i < trainTeeth.length; i++) {
-    const teeth = trainTeeth[i];
-    if (i > 0) {
-      const distance = (MODULE * trainParent.teeth) / 2 + (MODULE * teeth) / 2;
-      trainAngle += 2 * Math.asin(distance / (2 * trainRadius));
-    }
-    const gear = makeGear(deckFlat, {
-      teeth,
+  for (let i = 0; i < trainPlan.length; i++) {
+    const gear = makeGear(truss, {
+      teeth: trainPlan[i].teeth,
       thickness: 0.9,
       material: i % 2 === 0 ? materials.steel : materials.brass,
-      x: trainRadius * Math.cos(trainAngle),
-      y: trainRadius * Math.sin(trainAngle),
+      x: trainPlan[i].x,
+      y: trainPlan[i].y,
       parent: trainParent
     });
     train.push(gear);
@@ -889,7 +897,7 @@ for (let index = 0; index < LAYERS.length; index++) {
     deck.add(club.group);
   }
 
-  layers.push({ deck, sunGear, planetGear, ringGear, layShaftGear, train, carrierRate: GEAR_MATH.carrierRate(layer.sun, layer.ring), walkers, vehicles, club, streetLamp });
+  layers.push({ deck, sunGear, planetGear, ringGear, train, carrierRate: GEAR_MATH.carrierRate(layer.sun, layer.ring), walkers, vehicles, club, streetLamp });
 }
 
 const clock = new THREE.Clock();
@@ -1044,8 +1052,6 @@ function updateMachine(time) {
     layer.deck.rotation.y = carrier;
     layer.sunGear.angle = shaftAngle - carrier;
     updateGear(layer.sunGear);
-    layer.layShaftGear.angle = layer.planetGear.angle;
-    updateGear(layer.layShaftGear);
   }
 }
 
