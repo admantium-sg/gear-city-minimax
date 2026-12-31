@@ -54,11 +54,13 @@ Because the ring is fixed, the layer is a planet carrier: the arm of the layer w
 the planet around the inside of the ring and the planet rolls on it. The lateral
 motion of the city is this orbit.
 
-On the platform of every layer sits a train of four spur gears of different sizes
-(4, 6, 8 and 5 teeth) that mesh with each other and that are driven by a gear of
-4 teeth keyed to the shaft of the planet. The train stands on an arc of radius 9.5
-around the shaft of the planet, inside the hole of the platform, and its gears are
-the visible work of the machine: the shops of the layer are driven by them.
+On the truss of every layer, beside the planet, sits a train of five spur gears of
+different sizes that mesh with each other and whose first gear meshes with the planet
+gear. The train rides the circle of the orbit of the planet around the core, between
+the sun and the ring of the layer, so that it stays inside the hole of the platform and
+never reaches the deck. The teeth of the train are chosen layer by layer, from 4 to 10,
+so that every gear of the train fits between the sun and the ring. The train is the
+visible work of the machine: the shops of the layer are driven by it.
 
 The core of the tower is a single vertical line of gears: spur gears of radius 1.6
 and 2.4 that mesh with each other from the base to the top of the tower, the whole
