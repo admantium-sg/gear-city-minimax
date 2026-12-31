@@ -105,6 +105,7 @@ const constant = (name) => {
 
 const MODULE = 0.8;
 const CORE_HEIGHT = 80;
+const PLATFORM_INNER_RADIUS = 15;
 
 const offset = (value, pitch) => {
   let rest = value % pitch;
@@ -168,6 +169,38 @@ for (const layer of LAYERS) {
   if (Math.abs(rSun + 2 * rPlanet - rRing) > 1e-12) {
     console.error(`the planet of the layer at ${layer.y} does not mesh the ring`);
     process.exit(1);
+  }
+
+  const orbit = rSun + rPlanet;
+  const layout = GEAR_MATH.trainLayout(MODULE, layer.sun, layer.planet);
+  if (layout.length !== 5) {
+    console.error(`the train of the layer at ${layer.y} is not a train of five gears`);
+    process.exit(1);
+  }
+  for (let i = 0; i < layout.length; i++) {
+    const r = (MODULE * layout[i].teeth) / 2;
+    const tip = r + MODULE * 0.46;
+    if (orbit + tip > rRing - MODULE * 0.46) {
+      console.error(`the train of the layer at ${layer.y} reaches the ring`);
+      process.exit(1);
+    }
+    if (orbit - tip < rSun + MODULE * 0.46) {
+      console.error(`the train of the layer at ${layer.y} reaches the sun`);
+      process.exit(1);
+    }
+    if (orbit + tip > PLATFORM_INNER_RADIUS) {
+      console.error(`the train of the layer at ${layer.y} leaves the hole of the platform`);
+      process.exit(1);
+    }
+    const distance =
+      i > 0
+        ? Math.hypot(layout[i].x - layout[i - 1].x, layout[i].y - layout[i - 1].y)
+        : Math.hypot(layout[0].x - orbit, layout[0].y);
+    const expected = i > 0 ? (MODULE * layout[i - 1].teeth) / 2 + r : rPlanet + r;
+    if (Math.abs(distance - expected) > 1e-9) {
+      console.error(`the gear ${i} of the train of the layer at ${layer.y} does not mesh its neighbour`);
+      process.exit(1);
+    }
   }
 }
 
