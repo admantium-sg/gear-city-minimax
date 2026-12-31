@@ -18,10 +18,11 @@ from primitives at run time.
 
 The tower stands at the origin and is made of
 
-- a lattice core of eight steel columns of radius 3.2 around a central drive shaft,
+- a lattice core of eight steel columns standing on a ring of radius 3.2 around a
+  central drive shaft,
 - horizontal ring braces at the height of every layer,
 - five layers, from the base at y = 10 to the top at y = 66, spaced 14 units apart,
-- an elevator mast inside the core that carries a car through the whole height.
+- an elevator mast beside the core that carries a car through the whole height.
 
 Every layer is an annular platform, inner radius 15 and outer radius 25, that orbits
 the core at a radius of 8. The hole of the platform is wide enough for the core, the
@@ -36,8 +37,12 @@ other exactly:
 | gear | teeth | pitch radius | role |
 |------|-------|--------------|------|
 | sun   | 8 to 14 | 3.2 to 5.6 | on the drive shaft, turns with the shaft |
-| planet| 8 to 12 | 3.2 to 4.8 | on the arm of the layer, meshes the sun outside and the ring inside |
-| ring  | 24 to 32 | 9.6 to 12.8 | fixed to the core, meshes the planet inside |
+| planet| 6 to 12 | 2.4 to 4.8 | on the arm of the layer, meshes the sun outside and the ring inside |
+| ring  | 26 to 32 | 10.4 to 12.8 | fixed to the core, meshes the planet inside |
+
+The teeth of the three are chosen so that the sun and the ring hold the planet
+between them: the pitch radius of the sun plus twice the pitch radius of the
+planet is the pitch radius of the ring, layer by layer.
 
 The sun is keyed to the drive shaft. The ring is bolted to the core. The planet rides
 on the arm of the layer. The two meshings fix the whole train:
@@ -49,13 +54,16 @@ Because the ring is fixed, the layer is a planet carrier: the arm of the layer w
 the planet around the inside of the ring and the planet rolls on it. The lateral
 motion of the city is this orbit.
 
-On the truss of every layer sits a train of five spur gears of different sizes
-(between 9 and 22 teeth) that mesh with each other and with the planet. They are the
-visible work of the machine: the shops of the layer are driven by them.
+On the platform of every layer sits a train of four spur gears of different sizes
+(4, 6, 8 and 5 teeth) that mesh with each other and that are driven by a gear of
+4 teeth keyed to the shaft of the planet. The train stands on an arc of radius 9.5
+around the shaft of the planet, inside the hole of the platform, and its gears are
+the visible work of the machine: the shops of the layer are driven by them.
 
 The core of the tower is a single vertical line of gears: spur gears of radius 1.6
 and 2.4 that mesh with each other from the base to the top of the tower, the whole
-line turning with the base engine.
+line turning with the base engine. The line ends under a crown gear at the height
+of 72, and that crown turns the pinion of the elevator.
 
 ## The interlocking motion
 
@@ -67,13 +75,14 @@ The city therefore has two motions, and both come from the gears:
 
 - **lateral** — the layers orbit the core, each at its own rate, because every layer
   has its own tooth counts, and the whole tower turns at the rate of the base engine.
-- **vertical** — the pinion at the top of the core turns on a rack, the rack carries
-  the elevator car, and the car climbs and descends the mast through all the layers.
+- **vertical** — the pinion of 14 teeth at the top of the core turns on a rack of 30
+  teeth, the rack is carried by the elevator car, and the car climbs and descends
+  the mast from the height of 6 to the height of 70, through all the layers.
 
-The base engine is the prime mover: a horizontal gear of radius 4 at the foot of the
-tower meshes with a gear of radius 1.5 whose shaft is the vertical drive shaft. The
-drive shaft carries the sun gear of every layer and, at the top, a crown gear that
-turns the pinion of the rack.
+The base engine is the prime mover: a horizontal gear of radius 4.8 at the foot of
+the tower meshes with a gear of radius 1.6 whose shaft is the vertical drive shaft.
+The drive shaft carries the sun gear of every layer and, at the top, a crown gear
+that turns the pinion of the rack.
 
 ## The people, the vehicles, the shops and the nightlife
 
@@ -121,13 +130,15 @@ and the bloom of the glow follow the phase of the cycle.
 
 The materials are metal: brass, steel and painted iron, all with roughness and metal
 maps from the environment. The light is a sun that moves and a sky that follows it,
-with fog that thickens at dusk. The camera orbits the tower on its own, slowly, and
-the user can take it over with the mouse.
+with fog that thickens at dusk.
 
 The renderer draws with soft shadows, an environment map for the metal, the tone
 mapping of the film and a bloom pass for the neon of the night. The scene is drawn
 in one loop: the clock of the cycle, the gears, the people, the vehicles and the
-lights all read the same time.
+lights all read the same time. The camera orbits the tower on its own, slowly, and
+the user can take it over with the mouse; the button that changes the point of view
+brings it down to the street of a layer, where it rides with the layer as the layer
+turns around the core.
 
 ## The interface
 

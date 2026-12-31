@@ -58,6 +58,32 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 const MODULE = 0.8;
 const ENGINE_SPEED = 0.3;
 const CYCLE = 150;
+const ELEVATOR_BOTTOM = 6;
+const ELEVATOR_TOP = 70;
+const ELEVATOR_PERIOD = 96;
+const ELEVATOR_PINION_TEETH = 14;
+const ELEVATOR_PINION_R = (MODULE * ELEVATOR_PINION_TEETH) / 2;
+const ELEVATOR_PINION_X = 8.5;
+const ELEVATOR_PINION_Y = 72;
+const ELEVATOR_RACK_X = ELEVATOR_PINION_X + ELEVATOR_PINION_R;
+const RACK_PITCH = (2 * Math.PI * ELEVATOR_PINION_R) / ELEVATOR_PINION_TEETH;
+const RACK_TOP = 78;
+const RACK_TEETH = 30;
+const ELEVATOR_PHASE =
+  -(ELEVATOR_PINION_Y - ELEVATOR_BOTTOM) / ELEVATOR_PINION_R - Math.PI / ELEVATOR_PINION_TEETH;
+
+const GEAR_MATH = {
+  meshPhase(theta, parentTeeth, teeth) {
+    return (theta * (parentTeeth + teeth)) / teeth + Math.PI - Math.PI / teeth;
+  },
+  carrierRate(sunTeeth, ringTeeth) {
+    return sunTeeth / (sunTeeth + ringTeeth);
+  },
+  elevatorTravel(time, bottom, top, period) {
+    const phase = (time / period) % 1;
+    return ((top - bottom) * (1 - Math.cos(phase * Math.PI * 2))) / 2;
+  }
+};
 
 const canvas = document.getElementById("scene");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -256,7 +282,7 @@ function ringGearGeometry(teeth, thickness) {
   const rRoot = r + MODULE * 0.54;
   const pitch = (Math.PI * 2) / teeth;
   const outer = new THREE.Shape();
-  outer.absarc(0, 0, rRoot + MODULE * 0.9, 0, Math.PI * 2, false);
+  outer.absarc(0, 0, rRoot + MODULE * 0.45, 0, Math.PI * 2, false);
   const hole = new THREE.Path();
   const points = [];
   for (let i = 0; i < teeth; i++) {
@@ -305,7 +331,7 @@ function makeGear(frame, options) {
   if (parent) {
     parent.children.push(gear);
     const theta = Math.atan2(y - parent.y, x - parent.x);
-    gear.K = (theta * (parent.teeth + teeth)) / teeth + Math.PI - Math.PI / teeth;
+    gear.K = GEAR_MATH.meshPhase(theta, parent.teeth, teeth);
   }
   return gear;
 }
@@ -552,9 +578,10 @@ function danceFloorTexture() {
 
 function buildClub(rng) {
   const group = new THREE.Group();
+  const floorTexture = danceFloorTexture();
   const floorMaterial = new THREE.MeshStandardMaterial({
-    map: danceFloorTexture(),
-    emissiveMap: danceFloorTexture(),
+    map: floorTexture,
+    emissiveMap: floorTexture,
     emissive: 0xffffff,
     emissiveIntensity: 0,
     metalness: 0.3,
@@ -657,16 +684,16 @@ enginePedestal.position.set(-6.4, 0.6, 0);
 enginePedestal.castShadow = true;
 tower.add(enginePedestal);
 
-const baseCrown = crownGear(2.4, 1.1, materials.brass);
+const baseCrown = crownGear(1.6, 1.1, materials.brass);
 baseCrown.position.y = 4;
 tower.add(baseCrown);
 
 const coreFrame = new THREE.Group();
 tower.add(coreFrame);
-const corePinion = makeGear(coreFrame, { teeth: 4, thickness: 1.0, material: materials.steel, x: -4, y: 4 });
+const corePinion = makeGear(coreFrame, { teeth: 6, thickness: 1.0, material: materials.steel, x: -4, y: 4 });
 let coreGear = corePinion;
-for (let i = 0; i < 8; i++) {
-  const teeth = i % 2 === 0 ? 6 : 4;
+for (let i = 0; i < 17; i++) {
+  const teeth = i % 2 === 0 ? 4 : 6;
   const rPrevious = (MODULE * coreGear.teeth) / 2;
   const rNext = (MODULE * teeth) / 2;
   coreGear = makeGear(coreFrame, {
@@ -685,29 +712,37 @@ tower.add(topCrown);
 
 const elevatorFrame = new THREE.Group();
 tower.add(elevatorFrame);
-const elevatorPinion = makeGear(elevatorFrame, { teeth: 4, thickness: 0.9, material: materials.steel, x: 4, y: 72 });
+const elevatorPinion = makeGear(elevatorFrame, {
+  teeth: ELEVATOR_PINION_TEETH,
+  thickness: 1.2,
+  material: materials.steel,
+  x: ELEVATOR_PINION_X,
+  y: ELEVATOR_PINION_Y
+});
 
 const rackGroup = new THREE.Group();
 tower.add(rackGroup);
-const rackBar = new THREE.Mesh(new THREE.BoxGeometry(0.8, 76, 1.1), materials.dark);
-rackBar.position.set(6, 38, 0);
+const rackBar = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1, 1.1), materials.dark);
+rackBar.position.set(ELEVATOR_RACK_X + 0.582, 0, 0);
 rackBar.castShadow = true;
 rackGroup.add(rackBar);
 const rackToothGeometry = new THREE.BoxGeometry(0.37, 0.55, 1);
-for (let i = 0; i < 30; i++) {
+const rackTeeth = [];
+for (let i = 0; i < RACK_TEETH; i++) {
   const tooth = new THREE.Mesh(rackToothGeometry, materials.steel);
-  tooth.position.set(5.415, 3 + i * 2.513, 0);
+  tooth.position.set(ELEVATOR_RACK_X - 0.185, i * RACK_PITCH, 0);
   rackGroup.add(tooth);
+  rackTeeth.push(tooth);
 }
 
 const car = new THREE.Group();
-car.position.set(6, 6, 0);
+car.position.set(14.175, ELEVATOR_BOTTOM, 0);
 tower.add(car);
-const carBody = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.6, 2.2), materials.paint);
+const carBody = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.6, 2.0), materials.paint);
 carBody.castShadow = true;
 car.add(carBody);
 const carGlass = new THREE.Mesh(
-  new THREE.BoxGeometry(1.5, 1.1, 1.9),
+  new THREE.BoxGeometry(0.5, 1.1, 1.7),
   new THREE.MeshStandardMaterial({ color: 0x9fd8ff, emissive: 0x2b4a63, emissiveIntensity: 0.6, metalness: 0.3, roughness: 0.15 })
 );
 carGlass.position.y = 0.5;
@@ -716,7 +751,7 @@ const carLamp = new THREE.Mesh(
   new THREE.SphereGeometry(0.22, 12, 10),
   new THREE.MeshStandardMaterial({ color: 0xffe9b0, emissive: 0xffcf6a, emissiveIntensity: 2 })
 );
-carLamp.position.set(-0.95, 1.1, 0);
+carLamp.position.set(-0.5, 1.1, 0);
 car.add(carLamp);
 
 const layers = [];
@@ -780,31 +815,29 @@ for (let index = 0; index < LAYERS.length; index++) {
   truss.add(planetShaft);
 
   const deckFlat = flatFrame(deck, 0, 0, 0);
-  const driveGear = makeGear(deckFlat, { teeth: 4, thickness: 0.9, material: materials.steel, x: orbit, y: -1.6 });
-  const chainA = makeGear(deckFlat, {
-    teeth: 6,
-    thickness: 0.9,
-    material: materials.brass,
-    x: orbit + 4 * Math.cos(1.05),
-    y: -1.6 + 4 * Math.sin(1.05),
-    parent: driveGear
-  });
-  const chainB = makeGear(deckFlat, {
-    teeth: 8,
-    thickness: 0.9,
-    material: materials.steel,
-    x: chainA.x + 5.6 * Math.cos(0.35),
-    y: chainA.y + 5.6 * Math.sin(0.35),
-    parent: chainA
-  });
-  makeGear(deckFlat, {
-    teeth: 5,
-    thickness: 0.9,
-    material: materials.brass,
-    x: chainB.x + 4.4 * Math.cos(1.6),
-    y: chainB.y + 4.4 * Math.sin(1.6),
-    parent: chainB
-  });
+  const layShaftGear = makeGear(truss, { teeth: 4, thickness: 0.9, material: materials.brass, x: orbit, y: 0, z: -3.5 });
+  const trainRadius = 9.5;
+  const trainTeeth = [4, 6, 8, 5];
+  let trainAngle = Math.acos((trainRadius * trainRadius + orbit * orbit - 10.24) / (2 * trainRadius * orbit));
+  let trainParent = layShaftGear;
+  const train = [];
+  for (let i = 0; i < trainTeeth.length; i++) {
+    const teeth = trainTeeth[i];
+    if (i > 0) {
+      const distance = (MODULE * trainParent.teeth) / 2 + (MODULE * teeth) / 2;
+      trainAngle += 2 * Math.asin(distance / (2 * trainRadius));
+    }
+    const gear = makeGear(deckFlat, {
+      teeth,
+      thickness: 0.9,
+      material: i % 2 === 0 ? materials.steel : materials.brass,
+      x: trainRadius * Math.cos(trainAngle),
+      y: trainRadius * Math.sin(trainAngle),
+      parent: trainParent
+    });
+    train.push(gear);
+    trainParent = gear;
+  }
 
   const rng = random(9173 + index * 7919);
   const clubLayer = index === 1 || index === 3;
@@ -856,7 +889,7 @@ for (let index = 0; index < LAYERS.length; index++) {
     deck.add(club.group);
   }
 
-  layers.push({ deck, sunGear, planetGear, ringGear, driveGear, carrierRate: rSun / (rSun + rRing), walkers, vehicles, club, streetLamp });
+  layers.push({ deck, sunGear, planetGear, ringGear, layShaftGear, train, carrierRate: GEAR_MATH.carrierRate(layer.sun, layer.ring), walkers, vehicles, club, streetLamp });
 }
 
 const clock = new THREE.Clock();
@@ -989,23 +1022,30 @@ function updateMachine(time) {
   shaftFins.rotation.y = shaftAngle;
   shaft.rotation.y = shaftAngle;
   baseCrown.rotation.y = shaftAngle;
-  topCrown.rotation.y = shaftAngle;
 
-  corePinion.angle = -(2.4 / 1.6) * shaftAngle;
+  corePinion.angle = -(1.6 / 2.4) * shaftAngle;
   updateGear(corePinion);
+  topCrown.rotation.y = coreGear.angle * (1.6 / 2.4);
 
-  elevatorPinion.angle = -(2.4 / 1.6) * shaftAngle;
+  const travel = GEAR_MATH.elevatorTravel(time, ELEVATOR_BOTTOM, ELEVATOR_TOP, ELEVATOR_PERIOD);
+  const carY = ELEVATOR_BOTTOM + travel;
+  rackGroup.position.y = carY;
+  car.position.y = carY;
+  const rackLength = RACK_TOP - carY;
+  rackBar.scale.y = rackLength;
+  rackBar.position.y = rackLength / 2;
+  for (const tooth of rackTeeth) tooth.visible = tooth.position.y + carY <= RACK_TOP;
+
+  elevatorPinion.angle = ELEVATOR_PHASE + travel / ELEVATOR_PINION_R;
   elevatorPinion.obj.rotation.z = elevatorPinion.angle;
-  rackGroup.position.y = 1.6 * elevatorPinion.angle;
-  car.position.y = 6 + rackGroup.position.y;
 
   for (const layer of layers) {
     const carrier = layer.carrierRate * shaftAngle;
     layer.deck.rotation.y = carrier;
     layer.sunGear.angle = shaftAngle - carrier;
     updateGear(layer.sunGear);
-    layer.driveGear.angle = layer.planetGear.angle;
-    updateGear(layer.driveGear);
+    layer.layShaftGear.angle = layer.planetGear.angle;
+    updateGear(layer.layShaftGear);
   }
 }
 
@@ -1018,19 +1058,38 @@ function frame() {
   updateMachine(elapsed);
   updateCity(running ? delta : 0, elapsed);
   updateSky(cycleTime);
-  if (moving) {
-    const goal = views[view];
-    camera.position.lerp(goal.position, Math.min(1, delta * 1.6));
-    controls.target.lerp(goal.target, Math.min(1, delta * 1.6));
-    if (camera.position.distanceTo(goal.position) < 0.4) {
-      moving = false;
-      controls.autoRotate = view === "tower";
-    }
-  }
+  const goal = view === "street" ? updateStreetGoal() : views.tower;
   controls.update();
+  if (moving) {
+    blend = Math.min(1, blend + delta / 1.6);
+    const eased = blend * blend * (3 - 2 * blend);
+    camera.position.lerpVectors(viewFrom.position, goal.position, eased);
+    controls.target.lerpVectors(viewFrom.target, goal.target, eased);
+    if (blend >= 1) {
+      moving = false;
+      if (view === "tower") controls.autoRotate = true;
+    }
+  } else if (view === "street") {
+    camera.position.copy(goal.position);
+    controls.target.copy(goal.target);
+  }
   composer.render();
 }
 renderer.setAnimationLoop(frame);
+
+window.gearCity = {
+  layers,
+  car,
+  rackGroup,
+  elevatorPinion,
+  engineGear,
+  shaftGear,
+  coreGear,
+  camera,
+  controls,
+  updateMachine,
+  updateCity
+};
 
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -1054,13 +1113,32 @@ speedButton.addEventListener("click", () => {
 });
 
 const views = {
-  tower: { position: new THREE.Vector3(100, 60, 100), target: new THREE.Vector3(0, 36, 0) },
-  street: { position: new THREE.Vector3(34, 15, 14), target: new THREE.Vector3(0, 11.5, 0) }
+  tower: { position: new THREE.Vector3(100, 60, 100), target: new THREE.Vector3(0, 36, 0) }
 };
+const streetLayer = layers[2];
+const streetRadius = 20;
+const streetAngle = 0.6;
+const streetGoal = { position: new THREE.Vector3(), target: new THREE.Vector3() };
+function updateStreetGoal() {
+  const angle = streetLayer.deck.rotation.y + streetAngle;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const x = cos * streetRadius;
+  const z = sin * streetRadius;
+  const y = streetLayer.deck.position.y;
+  streetGoal.target.set(x - sin * 8, y + 1.8, z + cos * 8);
+  streetGoal.position.set(x + sin * 7, y + 4.6, z - cos * 7);
+  return streetGoal;
+}
 let view = "tower";
 let moving = false;
+let blend = 0;
+const viewFrom = { position: new THREE.Vector3(), target: new THREE.Vector3() };
 const viewButton = document.getElementById("view");
 viewButton.addEventListener("click", () => {
+  viewFrom.position.copy(camera.position);
+  viewFrom.target.copy(controls.target);
+  blend = 0;
   view = view === "tower" ? "street" : "tower";
   moving = true;
   controls.autoRotate = false;

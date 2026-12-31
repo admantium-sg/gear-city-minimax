@@ -69,8 +69,138 @@ for (const [, ref] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
   }
 }
 NODE
+
+  node - "$page" <<'NODE' || failed=1
+const fs = require("node:fs");
+const page = process.argv[2];
+const html = fs.readFileSync(page, "utf8");
+const source = html.match(/<script type="module">([\s\S]*?)<\/script>/);
+if (!source) {
+  console.error(`the page ${page} has no module script`);
+  process.exit(1);
+}
+
+const math = source[1].match(/const GEAR_MATH = \{[\s\S]*?\n\};/);
+if (!math) {
+  console.error(`the page ${page} has no GEAR_MATH block`);
+  process.exit(1);
+}
+const GEAR_MATH = new Function(`${math[0]}\nreturn GEAR_MATH;`)();
+
+const layers = source[1].match(/const LAYERS = \[[\s\S]*?\n\];/);
+if (!layers) {
+  console.error(`the page ${page} has no LAYERS table`);
+  process.exit(1);
+}
+const LAYERS = new Function(`${layers[0]}\nreturn LAYERS;`)();
+
+const constant = (name) => {
+  const found = source[1].match(new RegExp(`const ${name} = ([^;]+);`));
+  if (!found) {
+    console.error(`the page ${page} has no constant ${name}`);
+    process.exit(1);
+  }
+  return Number(found[1]);
+};
+
+const MODULE = 0.8;
+const CORE_HEIGHT = 80;
+
+const offset = (value, pitch) => {
+  let rest = value % pitch;
+  if (rest > pitch / 2) rest -= pitch;
+  if (rest < -pitch / 2) rest += pitch;
+  return rest;
+};
+
+const meshError = (alpha, parentTeeth, childTeeth) => {
+  const childPitch = (2 * Math.PI) / childTeeth;
+  const childAngle =
+    -(parentTeeth / childTeeth) * alpha + GEAR_MATH.meshPhase(alpha, parentTeeth, childTeeth);
+  return Math.abs(offset(childAngle + childPitch / 2 - (alpha + Math.PI), childPitch));
+};
+
+const meshRate = (alpha, parentTeeth, childTeeth) => {
+  const step = 0.25;
+  const first =
+    -(parentTeeth / childTeeth) * alpha + GEAR_MATH.meshPhase(alpha, parentTeeth, childTeeth);
+  const second =
+    -(parentTeeth / childTeeth) * (alpha + step) + GEAR_MATH.meshPhase(alpha, parentTeeth, childTeeth);
+  return Math.abs(second - first - (-(parentTeeth / childTeeth) * step));
+};
+
+const meshes = [
+  [0, 10, 12],
+  [0.7, 10, 12],
+  [2.4, 6, 4],
+  [-1.2, 26, 8],
+  [0.3, 4, 14],
+  [1.9, 4, 6]
+];
+for (const [alpha, parentTeeth, childTeeth] of meshes) {
+  const error = meshError(alpha, parentTeeth, childTeeth);
+  if (!(error < 1e-9)) {
+    console.error(
+      `the mesh of ${parentTeeth} and ${childTeeth} teeth is off by ${error} radians at ${alpha}`
+    );
+    process.exit(1);
+  }
+  const rate = meshRate(alpha, parentTeeth, childTeeth);
+  if (!(rate < 1e-9)) {
+    console.error(`the mesh of ${parentTeeth} and ${childTeeth} teeth turns at the wrong rate`);
+    process.exit(1);
+  }
+}
+
+for (const layer of LAYERS) {
+  const rSun = (MODULE * layer.sun) / 2;
+  const rPlanet = (MODULE * layer.planet) / 2;
+  const rRing = (MODULE * layer.ring) / 2;
+  const rate = GEAR_MATH.carrierRate(layer.sun, layer.ring);
+  if (Math.abs(rate - layer.sun / (layer.sun + layer.ring)) > 1e-12) {
+    console.error(`the carrier rate of the layer at ${layer.y} is not n_sun / (n_sun + n_ring)`);
+    process.exit(1);
+  }
+  if (Math.abs(rate - rSun / (rSun + rRing)) > 1e-12) {
+    console.error(`the carrier rate of the layer at ${layer.y} does not follow the radii`);
+    process.exit(1);
+  }
+  if (Math.abs(rSun + 2 * rPlanet - rRing) > 1e-12) {
+    console.error(`the planet of the layer at ${layer.y} does not mesh the ring`);
+    process.exit(1);
+  }
+}
+
+const bottom = constant("ELEVATOR_BOTTOM");
+const top = constant("ELEVATOR_TOP");
+const period = constant("ELEVATOR_PERIOD");
+if (bottom < 0 || top > CORE_HEIGHT || top <= bottom) {
+  console.error("the travel of the elevator is not inside the core");
+  process.exit(1);
+}
+for (let step = 0; step <= 2000; step++) {
+  const time = (step / 2000) * period;
+  const travel = GEAR_MATH.elevatorTravel(time, bottom, top, period);
+  if (travel < -1e-9 || travel > top - bottom + 1e-9) {
+    console.error(`the travel of the elevator leaves the core at ${time} seconds`);
+    process.exit(1);
+  }
+  const car = bottom + travel;
+  if (car < 0 || car > CORE_HEIGHT) {
+    console.error(`the car of the elevator leaves the core at ${time} seconds`);
+    process.exit(1);
+  }
+}
+if (
+  Math.abs(GEAR_MATH.elevatorTravel(0, bottom, top, period)) > 1e-9 ||
+  Math.abs(GEAR_MATH.elevatorTravel(period, bottom, top, period)) > 1e-9
+) {
+  console.error("the travel of the elevator is not closed over a period");
+  process.exit(1);
+}
+NODE
 done
 
-[ "$failed" -eq 0 ] && echo "OK: the README of the challenge is there, its references resolve and every page parses"
+[ "$failed" -eq 0 ] && echo "OK: the README of the challenge is there, its references resolve, every page parses and the gear math of the city holds"
 
 exit "$failed"
