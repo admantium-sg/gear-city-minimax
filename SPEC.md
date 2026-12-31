@@ -75,6 +75,30 @@ tower meshes with a gear of radius 1.5 whose shaft is the vertical drive shaft. 
 drive shaft carries the sun gear of every layer and, at the top, a crown gear that
 turns the pinion of the rack.
 
+## The people, the vehicles, the shops and the nightlife
+
+The layers are not empty machines, they are inhabited.
+
+**The shops.** Every layer carries eight to twelve shops around its platform, each a
+small building with a body, a roof, an awning in a painted colour, a window that
+lights up at night and a sign whose letters are written on a canvas and glow with a
+neon colour when the sun is down. The shops stand on the platform and follow it, so
+the street of a layer turns around the core of the tower.
+
+**The people.** Twenty-four people walk on every layer, on circular paths between the
+shops, in small groups that keep their distance. A person is a body and a head; the
+body bobs with the step and sways with the walk. At night the people of the party
+layers stop walking and dance, faster, under the coloured lights.
+
+**The vehicles.** Three to five vehicles drive on every layer on circular tracks at
+different radii and different speeds, with a body, a cabin, four wheels and two
+headlights that come on at dusk. They pass the shops and the people, and they turn
+with the platform that carries them.
+
+**The nightlife.** Two layers carry a club: a dance floor of glowing tiles, a booth
+with a sign, coloured spotlights that sweep the floor and a rig of neon signs above
+it. The club is dark in the day, with the neon off, and it comes alive at dusk.
+
 ## The look
 
 The materials are metal: brass, steel and painted iron, all with roughness and metal
