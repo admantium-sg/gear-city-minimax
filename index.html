@@ -42,11 +42,18 @@
 <div class="panel" role="region" aria-label="City controls">
   <h1>Gear City</h1>
   <p class="sub">a city of meshing gears</p>
+  <p class="clock"><span id="clock">06:00</span> <span id="phase">dawn</span></p>
   <button id="run" type="button" aria-pressed="false">Stop the machine</button>
+  <button id="speed" type="button">Cycle: normal</button>
+  <button id="view" type="button">Look at a street</button>
 </div>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 const MODULE = 0.8;
 const ENGINE_SPEED = 0.3;
@@ -122,6 +129,73 @@ const fill = new THREE.DirectionalLight(0x9fc4ff, 0.4);
 fill.position.set(-50, 26, -40);
 scene.add(fill);
 
+const moonLight = new THREE.DirectionalLight(0x9fc0ff, 0);
+scene.add(moonLight);
+
+const skyUniforms = {
+  uTop: { value: new THREE.Color(0x3f7fd0) },
+  uHorizon: { value: new THREE.Color(0xc8dcf0) },
+  uSun: { value: new THREE.Color(0xffe6b8) },
+  uSunDir: { value: new THREE.Vector3(0, 1, 0) }
+};
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(520, 32, 24),
+  new THREE.ShaderMaterial({
+    uniforms: skyUniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    vertexShader: `
+      varying vec3 vDirection;
+      void main() {
+        vDirection = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTop;
+      uniform vec3 uHorizon;
+      uniform vec3 uSun;
+      uniform vec3 uSunDir;
+      varying vec3 vDirection;
+      void main() {
+        vec3 d = normalize(vDirection);
+        float height = clamp(d.y * 1.5 + 0.12, 0.0, 1.0);
+        vec3 color = mix(uHorizon, uTop, pow(height, 0.75));
+        float glow = pow(max(dot(d, normalize(uSunDir)), 0.0), 10.0);
+        color += uSun * glow * 0.8;
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `
+  })
+);
+scene.add(sky);
+
+const starGeometry = new THREE.BufferGeometry();
+const starPositions = new Float32Array(900 * 3);
+for (let i = 0; i < 900; i++) {
+  const u = Math.random() * 2 - 1;
+  const a = Math.random() * Math.PI * 2;
+  const r = Math.sqrt(1 - u * u);
+  starPositions[i * 3] = Math.cos(a) * r * 480;
+  starPositions[i * 3 + 1] = Math.abs(u) * 480;
+  starPositions[i * 3 + 2] = Math.sin(a) * r * 480;
+}
+starGeometry.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+const starMaterial = new THREE.PointsMaterial({ color: 0xdfe8ff, size: 1.7, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false });
+const stars = new THREE.Points(starGeometry, starMaterial);
+scene.add(stars);
+
+const sunDisc = new THREE.Mesh(
+  new THREE.SphereGeometry(6, 20, 16),
+  new THREE.MeshBasicMaterial({ color: 0xfff4d6, fog: false })
+);
+scene.add(sunDisc);
+const moonDisc = new THREE.Mesh(
+  new THREE.SphereGeometry(4, 20, 16),
+  new THREE.MeshBasicMaterial({ color: 0xd7e2ff, fog: false })
+);
+scene.add(moonDisc);
 
 const materials = {
   steel: new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.92, roughness: 0.33 }),
@@ -787,8 +861,88 @@ for (let index = 0; index < LAYERS.length; index++) {
 
 const clock = new THREE.Clock();
 let elapsed = 0;
+let cycleTime = 0;
 let running = true;
 let nightFactor = 0;
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.3, 0.7, 0.82);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+const dayTop = new THREE.Color(0x3f7fd0);
+const nightTop = new THREE.Color(0x05070f);
+const dayHorizon = new THREE.Color(0xc8dcf0);
+const nightHorizon = new THREE.Color(0x141d33);
+const duskHorizon = new THREE.Color(0xe08636);
+const daySun = new THREE.Color(0xfff1d8);
+const duskSun = new THREE.Color(0xff9b45);
+const nightSky = new THREE.Color(0x9fc0ff);
+const daySky = new THREE.Color(0xbcd6ff);
+
+function smooth(edge0, edge1, value) {
+  const t = Math.min(Math.max((value - edge0) / (edge1 - edge0), 0), 1);
+  return t * t * (3 - 2 * t);
+}
+
+function phaseName(hour) {
+  if (hour < 5 || hour >= 20) return "night";
+  if (hour < 7.5) return "dawn";
+  if (hour < 11) return "morning";
+  if (hour < 16) return "day";
+  if (hour < 19.5) return "dusk";
+  return "night";
+}
+
+const clockElement = document.getElementById("clock");
+const phaseElement = document.getElementById("phase");
+
+function updateSky(time) {
+  const phase = (time / CYCLE) % 1;
+  const hour = phase * 24;
+  const elevation = Math.sin(((hour - 6) / 12) * Math.PI);
+  const azimuth = ((hour - 6) / 24) * Math.PI * 2;
+  const cosElevation = Math.cos(elevation);
+  const direction = new THREE.Vector3(
+    cosElevation * Math.cos(azimuth),
+    Math.sin(elevation),
+    cosElevation * Math.sin(azimuth)
+  );
+
+  const dayFactor = smooth(-0.16, 0.2, elevation);
+  const duskness = Math.max(0, 1 - Math.abs(elevation) / 0.34) * (1 - dayFactor * 0.4);
+  nightFactor = 1 - dayFactor;
+
+  skyUniforms.uTop.value.copy(nightTop).lerp(dayTop, dayFactor);
+  skyUniforms.uHorizon.value.copy(nightHorizon).lerp(dayHorizon, dayFactor).lerp(duskHorizon, duskness * 0.75);
+  skyUniforms.uSun.value.copy(daySun).lerp(duskSun, duskness);
+  skyUniforms.uSunDir.value.copy(direction);
+
+  sun.position.copy(direction).multiplyScalar(150).add(new THREE.Vector3(0, 36, 0));
+  sun.target.position.set(0, 36, 0);
+  sun.color.copy(daySun).lerp(duskSun, duskness);
+  sun.intensity = 3.4 * Math.pow(Math.max(elevation, 0), 0.55);
+  sunDisc.position.copy(direction).multiplyScalar(430);
+
+  moonLight.position.copy(direction).multiplyScalar(-150).add(new THREE.Vector3(0, 36, 0));
+  moonLight.intensity = 0.42 * nightFactor;
+  moonDisc.position.copy(direction).multiplyScalar(-430);
+
+  hemisphere.color.copy(nightSky).lerp(daySky, dayFactor);
+  hemisphere.intensity = 0.2 + 0.6 * dayFactor;
+  fill.intensity = 0.1 + 0.32 * dayFactor;
+
+  starMaterial.opacity = nightFactor * 0.95;
+  scene.fog.color.copy(skyUniforms.uHorizon.value);
+
+  for (const entry of nightMaterials) entry.material.emissiveIntensity = entry.strength * nightFactor;
+  bloom.strength = 0.16 + 0.85 * nightFactor;
+
+  const minutes = Math.floor(hour * 60);
+  clockElement.textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  phaseElement.textContent = phaseName(hour);
+}
 
 function updateCity(delta, time) {
   for (const layer of layers) {
@@ -857,11 +1011,24 @@ function updateMachine(time) {
 
 function frame() {
   const delta = clock.getDelta();
-  if (running) elapsed += delta;
+  if (running) {
+    elapsed += delta;
+    cycleTime += delta * cycleSpeed;
+  }
   updateMachine(elapsed);
   updateCity(running ? delta : 0, elapsed);
+  updateSky(cycleTime);
+  if (moving) {
+    const goal = views[view];
+    camera.position.lerp(goal.position, Math.min(1, delta * 1.6));
+    controls.target.lerp(goal.target, Math.min(1, delta * 1.6));
+    if (camera.position.distanceTo(goal.position) < 0.4) {
+      moving = false;
+      controls.autoRotate = view === "tower";
+    }
+  }
   controls.update();
-  renderer.render(scene, camera);
+  composer.render();
 }
 renderer.setAnimationLoop(frame);
 
@@ -869,6 +1036,7 @@ window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 const runButton = document.getElementById("run");
@@ -878,6 +1046,26 @@ runButton.addEventListener("click", () => {
   runButton.textContent = running ? "Stop the machine" : "Start the machine";
 });
 
+let cycleSpeed = 1;
+const speedButton = document.getElementById("speed");
+speedButton.addEventListener("click", () => {
+  cycleSpeed = cycleSpeed === 1 ? 4 : 1;
+  speedButton.textContent = cycleSpeed === 1 ? "Cycle: normal" : "Cycle: fast";
+});
+
+const views = {
+  tower: { position: new THREE.Vector3(100, 60, 100), target: new THREE.Vector3(0, 36, 0) },
+  street: { position: new THREE.Vector3(34, 15, 14), target: new THREE.Vector3(0, 11.5, 0) }
+};
+let view = "tower";
+let moving = false;
+const viewButton = document.getElementById("view");
+viewButton.addEventListener("click", () => {
+  view = view === "tower" ? "street" : "tower";
+  moving = true;
+  controls.autoRotate = false;
+  viewButton.textContent = view === "tower" ? "Look at a street" : "Look at the tower";
+});
 </script>
 </body>
 </html>
