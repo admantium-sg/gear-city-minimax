@@ -99,9 +99,41 @@ with the platform that carries them.
 with a sign, coloured spotlights that sweep the floor and a rig of neon signs above
 it. The club is dark in the day, with the neon off, and it comes alive at dusk.
 
+## The day and the night
+
+The cycle runs for 150 seconds and runs for ever. The sun turns around the tower on
+a tilted path; the moon follows it on the opposite side. From the height of the sun
+the city reads the phase of the day:
+
+- **day** — a hard white sun, a blue sky, the fog thin and pale, the windows of the
+  shops dark, the neon of the clubs off.
+- **dusk** — the sun low and orange, the horizon on fire, the fog warm and thick, the
+  windows coming on one by one, the street lamps burning.
+- **night** — a dim blue moonlight, a deep sky with stars, the windows of the shops
+  lit, the neon of the signs and of the clubs at full strength, the headlights of the
+  vehicles on the road.
+
+The change is a change of light, not a change of scene: the same city, read in a
+different colour. The neon strength, the windows, the street lamps, the headlights
+and the bloom of the glow follow the phase of the cycle.
+
 ## The look
 
 The materials are metal: brass, steel and painted iron, all with roughness and metal
 maps from the environment. The light is a sun that moves and a sky that follows it,
 with fog that thickens at dusk. The camera orbits the tower on its own, slowly, and
 the user can take it over with the mouse.
+
+The renderer draws with soft shadows, an environment map for the metal, the tone
+mapping of the film and a bloom pass for the neon of the night. The scene is drawn
+in one loop: the clock of the cycle, the gears, the people, the vehicles and the
+lights all read the same time.
+
+## The interface
+
+The page carries a small panel in the corner: the name of the city, the hour of the
+cycle, a button that stops and starts the machine, a button that changes the speed
+of the cycle and a button that changes the point of view between the tower and the
+street of a layer. Every button is reachable with the keyboard and carries a label
+that a screen reader can read.
+
