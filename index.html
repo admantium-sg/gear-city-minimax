@@ -42,9 +42,7 @@
 <div class="panel" role="region" aria-label="City controls">
   <h1>Gear City</h1>
   <p class="sub">a city of meshing gears</p>
-  <p class="clock"><span id="clock">06:00</span> <span id="phase">dawn</span></p>
   <button id="run" type="button" aria-pressed="false">Stop the machine</button>
-  <button id="speed" type="button">Cycle: normal</button>
 </div>
 <script type="module">
 import * as THREE from "three";
@@ -52,6 +50,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 const MODULE = 0.8;
 const ENGINE_SPEED = 0.3;
+const CYCLE = 150;
 
 const canvas = document.getElementById("scene");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -122,6 +121,7 @@ scene.add(hemisphere);
 const fill = new THREE.DirectionalLight(0x9fc4ff, 0.4);
 fill.position.set(-50, 26, -40);
 scene.add(fill);
+
 
 const materials = {
   steel: new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.92, roughness: 0.33 }),
@@ -298,6 +298,247 @@ const LAYERS = [
   { y: 66, sun: 9, planet: 10, ring: 29 }
 ];
 
+function random(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value += 0x6d2b79f5;
+    let t = value;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const nightMaterials = [];
+
+function signMaterial(text, color) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#0a0a0c";
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(6, 6, 244, 52);
+  ctx.fillStyle = color;
+  ctx.font = "bold 34px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 128, 34);
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshStandardMaterial({
+    map: texture,
+    emissiveMap: texture,
+    emissive: 0xffffff,
+    emissiveIntensity: 0,
+    metalness: 0.1,
+    roughness: 0.6
+  });
+  nightMaterials.push({ material, strength: 2.6 });
+  return material;
+}
+
+const paintMaterials = [
+  new THREE.MeshStandardMaterial({ color: 0x7d4b3a, metalness: 0.15, roughness: 0.78 }),
+  new THREE.MeshStandardMaterial({ color: 0x3f5a6b, metalness: 0.15, roughness: 0.78 }),
+  new THREE.MeshStandardMaterial({ color: 0x6b6350, metalness: 0.15, roughness: 0.78 }),
+  new THREE.MeshStandardMaterial({ color: 0x4a5b46, metalness: 0.15, roughness: 0.78 }),
+  new THREE.MeshStandardMaterial({ color: 0x5d4a5e, metalness: 0.15, roughness: 0.78 })
+];
+
+const awningMaterials = [
+  new THREE.MeshStandardMaterial({ color: 0xc0463c, metalness: 0.05, roughness: 0.85 }),
+  new THREE.MeshStandardMaterial({ color: 0x2f7fa8, metalness: 0.05, roughness: 0.85 }),
+  new THREE.MeshStandardMaterial({ color: 0xd0a02c, metalness: 0.05, roughness: 0.85 }),
+  new THREE.MeshStandardMaterial({ color: 0x3f8f5c, metalness: 0.05, roughness: 0.85 })
+];
+
+const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x2f343b, metalness: 0.4, roughness: 0.7 });
+const glassMaterial = new THREE.MeshStandardMaterial({
+  color: 0x8fb6d8,
+  emissive: 0xffc978,
+  emissiveIntensity: 0,
+  metalness: 0.2,
+  roughness: 0.2
+});
+nightMaterials.push({ material: glassMaterial, strength: 1.8 });
+
+const coatMaterials = [
+  new THREE.MeshStandardMaterial({ color: 0x2c3a52, metalness: 0.05, roughness: 0.85 }),
+  new THREE.MeshStandardMaterial({ color: 0x5a2f35, metalness: 0.05, roughness: 0.85 }),
+  new THREE.MeshStandardMaterial({ color: 0x3d4a3a, metalness: 0.05, roughness: 0.85 }),
+  new THREE.MeshStandardMaterial({ color: 0x53465e, metalness: 0.05, roughness: 0.85 })
+];
+const skinMaterial = new THREE.MeshStandardMaterial({ color: 0xc79a76, metalness: 0, roughness: 0.9 });
+
+const carMaterials = [
+  new THREE.MeshStandardMaterial({ color: 0xb5402f, metalness: 0.55, roughness: 0.35 }),
+  new THREE.MeshStandardMaterial({ color: 0x2f5f9c, metalness: 0.55, roughness: 0.35 }),
+  new THREE.MeshStandardMaterial({ color: 0xd8d2c4, metalness: 0.55, roughness: 0.35 }),
+  new THREE.MeshStandardMaterial({ color: 0x2f7f6a, metalness: 0.55, roughness: 0.35 })
+];
+const headlightMaterial = new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffd88a, emissiveIntensity: 0 });
+nightMaterials.push({ material: headlightMaterial, strength: 2.4 });
+
+function buildShop(rng, names) {
+  const group = new THREE.Group();
+  const width = 2.2 + rng() * 1.8;
+  const depth = 2.0 + rng() * 1.4;
+  const height = 2.4 + rng() * 2.8;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), paintMaterials[Math.floor(rng() * paintMaterials.length)]);
+  body.position.y = height / 2;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  group.add(body);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(width * 0.8, 1.1, 4), roofMaterial);
+  roof.position.y = height + 0.55;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  group.add(roof);
+
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(width * 0.92, 0.14, 1.0), awningMaterials[Math.floor(rng() * awningMaterials.length)]);
+  awning.position.set(0, height * 0.52, depth / 2 + 0.5);
+  awning.castShadow = true;
+  group.add(awning);
+
+  const window = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.62, height * 0.28), glassMaterial);
+  window.position.set(0, height * 0.3, depth / 2 + 0.02);
+  group.add(window);
+
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.86, 0.8), signMaterial(names[Math.floor(rng() * names.length)], "#7fd8ff"));
+  sign.position.set(0, height - 0.55, depth / 2 + 0.03);
+  group.add(sign);
+
+  return group;
+}
+
+function buildWalker(rng) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.78, 4, 8), coatMaterials[Math.floor(rng() * coatMaterials.length)]);
+  body.position.y = 0.62;
+  body.castShadow = true;
+  group.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), skinMaterial);
+  head.position.y = 1.22;
+  group.add(head);
+  return group;
+}
+
+function buildVehicle(rng) {
+  const group = new THREE.Group();
+  const color = carMaterials[Math.floor(rng() * carMaterials.length)];
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.85), color);
+  body.position.y = 0.52;
+  body.castShadow = true;
+  group.add(body);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.42, 0.78), color);
+  cabin.position.set(-0.1, 0.92, 0);
+  cabin.castShadow = true;
+  group.add(cabin);
+  const wheelGeometry = new THREE.CylinderGeometry(0.22, 0.22, 0.18, 12);
+  const wheels = [];
+  for (const [x, z] of [[0.48, 0.45], [0.48, -0.45], [-0.5, 0.45], [-0.5, -0.45]]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0.24, z);
+    const wheel = new THREE.Mesh(wheelGeometry, materials.dark);
+    wheel.rotation.x = Math.PI / 2;
+    pivot.add(wheel);
+    group.add(pivot);
+    wheels.push(pivot);
+  }
+  const lampGeometry = new THREE.BoxGeometry(0.1, 0.16, 0.22);
+  for (const z of [0.26, -0.26]) {
+    const lamp = new THREE.Mesh(lampGeometry, headlightMaterial);
+    lamp.position.set(0.78, 0.56, z);
+    group.add(lamp);
+  }
+  return { group, wheels };
+}
+
+function danceFloorTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#101018";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 8; j++) {
+      ctx.fillStyle = i % 2 === j % 2 ? "#2b1c46" : "#16304a";
+      ctx.fillRect(i * 32 + 2, j * 32 + 2, 28, 28);
+    }
+  }
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function buildClub(rng) {
+  const group = new THREE.Group();
+  const floorMaterial = new THREE.MeshStandardMaterial({
+    map: danceFloorTexture(),
+    emissiveMap: danceFloorTexture(),
+    emissive: 0xffffff,
+    emissiveIntensity: 0,
+    metalness: 0.3,
+    roughness: 0.4
+  });
+  nightMaterials.push({ material: floorMaterial, strength: 1.5 });
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(3, 40), floorMaterial);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  const booth = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.1, 1), materials.dark);
+  booth.position.set(0, 0.55, -2);
+  booth.castShadow = true;
+  group.add(booth);
+
+  const postGeometry = new THREE.CylinderGeometry(0.07, 0.07, 3.6, 8);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const post = new THREE.Mesh(postGeometry, materials.steel);
+    post.position.set(Math.cos(a) * 3.3, 1.8, Math.sin(a) * 3.3);
+    group.add(post);
+  }
+
+  const rig = new THREE.Mesh(new THREE.TorusGeometry(3.3, 0.11, 6, 40), materials.steel);
+  rig.rotation.x = Math.PI / 2;
+  rig.position.y = 3.6;
+  group.add(rig);
+
+  const colors = ["#ff4fd8", "#4fffd0", "#ffd24f"];
+  for (let i = 0; i < 3; i++) {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.55), signMaterial(["CLUB VOLT", "GEAR ROOM", "NIGHT SHIFT"][i], colors[i]));
+    const a = (i / 3) * Math.PI * 2;
+    sign.position.set(Math.cos(a) * 3.3, 2.9, Math.sin(a) * 3.3);
+    sign.rotation.y = -a + Math.PI / 2;
+    group.add(sign);
+  }
+
+  const spots = [];
+  for (let i = 0; i < 2; i++) {
+    const spot = new THREE.SpotLight(i === 0 ? 0xff4fd8 : 0x4fffd0, 0, 22, Math.PI / 7, 0.55, 1.5);
+    spot.position.set(i === 0 ? -2.6 : 2.6, 6.4, 1.6);
+    const target = new THREE.Object3D();
+    target.position.set(0, 0.5, 0);
+    group.add(spot, target);
+    spot.target = target;
+    spots.push({ spot, target, phase: rng() * Math.PI * 2 });
+  }
+
+  const dancers = [];
+  for (let i = 0; i < 6; i++) {
+    const dancer = buildWalker(rng);
+    group.add(dancer);
+    dancers.push({ group: dancer, angle: rng() * Math.PI * 2, radius: 0.6 + rng() * 1.9, phase: rng() * Math.PI * 2 });
+  }
+  return { group, spots, dancers };
+}
+
 const tower = new THREE.Group();
 scene.add(tower);
 
@@ -406,7 +647,8 @@ car.add(carLamp);
 
 const layers = [];
 
-for (const layer of LAYERS) {
+for (let index = 0; index < LAYERS.length; index++) {
+  const layer = LAYERS[index];
   const rSun = (MODULE * layer.sun) / 2;
   const rPlanet = (MODULE * layer.planet) / 2;
   const rRing = (MODULE * layer.ring) / 2;
@@ -457,9 +699,9 @@ for (const layer of LAYERS) {
   arm.castShadow = true;
   truss.add(arm);
 
-  const planetShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 5.1, 10), materials.dark);
+  const planetShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 5.6, 10), materials.dark);
   planetShaft.rotation.x = Math.PI / 2;
-  planetShaft.position.set(orbit, 0, -0.95);
+  planetShaft.position.set(orbit, 0, -2.8);
   planetShaft.castShadow = true;
   truss.add(planetShaft);
 
@@ -490,12 +732,100 @@ for (const layer of LAYERS) {
     parent: chainB
   });
 
-  layers.push({ deck, sunGear, planetGear, ringGear, driveGear, carrierRate: rSun / (rSun + rRing) });
+  const rng = random(9173 + index * 7919);
+  const clubLayer = index === 1 || index === 3;
+  const shopNames = ["GEAR WORKS", "LOFT 12", "NOODLES", "BOLT & CO", "TEETH BAR", "WAX WORKS", "CLOCK SHOP", "IRON DINER"];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const signed = Math.atan2(Math.sin(a), Math.cos(a));
+    if (clubLayer && Math.abs(signed) < 0.5) continue;
+    const shop = buildShop(rng, shopNames);
+    shop.position.set(Math.cos(a) * 21, 0.6, Math.sin(a) * 21);
+    shop.rotation.y = Math.PI / 2 - a;
+    deck.add(shop);
+  }
+
+  const walkers = [];
+  const streetLamp = new THREE.PointLight(0xffd7a0, 0, 30, 1.8);
+  streetLamp.position.set(Math.cos(1.1) * 22, 4.2, Math.sin(1.1) * 22);
+  deck.add(streetLamp);
+  for (let i = 0; i < 20; i++) {
+    const walker = buildWalker(rng);
+    deck.add(walker);
+    walkers.push({
+      group: walker,
+      radius: 23.1 + (i % 3) * 0.4,
+      angle: rng() * Math.PI * 2,
+      speed: (0.07 + rng() * 0.07) * (rng() > 0.5 ? 1 : -1),
+      phase: rng() * Math.PI * 2,
+      stride: 4 + rng() * 2
+    });
+  }
+
+  const vehicles = [];
+  for (let i = 0; i < 4; i++) {
+    const vehicle = buildVehicle(rng);
+    deck.add(vehicle.group);
+    vehicles.push({
+      ...vehicle,
+      radius: 17.1 + i * 0.55,
+      angle: rng() * Math.PI * 2,
+      speed: 0.1 + rng() * 0.07
+    });
+  }
+
+  let club = null;
+  if (clubLayer) {
+    club = buildClub(rng);
+    club.group.position.set(21, 0.6, 0);
+    club.group.rotation.y = Math.PI / 2;
+    deck.add(club.group);
+  }
+
+  layers.push({ deck, sunGear, planetGear, ringGear, driveGear, carrierRate: rSun / (rSun + rRing), walkers, vehicles, club, streetLamp });
 }
 
 const clock = new THREE.Clock();
 let elapsed = 0;
 let running = true;
+let nightFactor = 0;
+
+function updateCity(delta, time) {
+  for (const layer of layers) {
+    for (const walker of layer.walkers) {
+      walker.angle += walker.speed * delta;
+      walker.group.position.set(
+        Math.cos(walker.angle) * walker.radius,
+        0.6 + Math.abs(Math.sin(time * walker.stride + walker.phase)) * 0.07,
+        Math.sin(walker.angle) * walker.radius
+      );
+      walker.group.rotation.y = -walker.angle;
+    }
+    for (const vehicle of layer.vehicles) {
+      vehicle.angle += vehicle.speed * delta;
+      vehicle.group.position.set(Math.cos(vehicle.angle) * vehicle.radius, 0.6, Math.sin(vehicle.angle) * vehicle.radius);
+      vehicle.group.rotation.y = -vehicle.angle - Math.PI / 2;
+      for (const wheel of vehicle.wheels) wheel.rotation.z -= (vehicle.speed * delta) / 0.22;
+    }
+    if (layer.club) {
+      for (const dancer of layer.club.dancers) {
+        const a = dancer.angle + time * 0.7;
+        dancer.group.position.set(
+          Math.cos(a) * dancer.radius,
+          Math.abs(Math.sin(time * 6 + dancer.phase)) * 0.16,
+          Math.sin(a) * dancer.radius
+        );
+        dancer.group.rotation.y = -a;
+      }
+      for (const light of layer.club.spots) {
+        const a = time * 0.9 + light.phase;
+        light.target.position.set(Math.cos(a) * 1.7, 0.4, Math.sin(a) * 1.7);
+        light.spot.intensity = nightFactor * 60;
+      }
+    }
+    layer.streetLamp.intensity = nightFactor * 26;
+  }
+}
 
 function updateMachine(time) {
   engineGear.angle = ENGINE_SPEED * time;
@@ -529,6 +859,7 @@ function frame() {
   const delta = clock.getDelta();
   if (running) elapsed += delta;
   updateMachine(elapsed);
+  updateCity(running ? delta : 0, elapsed);
   controls.update();
   renderer.render(scene, camera);
 }
@@ -540,14 +871,13 @@ window.addEventListener("resize", () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-window.__city = { scene, camera, renderer, controls, layers, shaftGear, engineGear, corePinion, elevatorPinion, tower, THREE, LAYERS, MODULE };
-
 const runButton = document.getElementById("run");
 runButton.addEventListener("click", () => {
   running = !running;
   runButton.setAttribute("aria-pressed", String(!running));
   runButton.textContent = running ? "Stop the machine" : "Start the machine";
 });
+
 </script>
 </body>
 </html>
