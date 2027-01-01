@@ -266,6 +266,65 @@ if (
   console.error("the travel of the elevator is not closed over a period");
   process.exit(1);
 }
+
+const extractFunction = (name) => {
+  const found = source[1].match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`));
+  if (!found) {
+    console.error(`the page ${page} has no function ${name}`);
+    process.exit(1);
+  }
+  return found[0];
+};
+
+const dustHelpers = ["baseGearLayout", "coreChainLayout", "layerGearLayout", "dustContact"];
+const dustApi = new Function(
+  "MODULE",
+  "GEAR_MATH",
+  `${dustHelpers.map(extractFunction).join("\n")}\nreturn { baseGearLayout, coreChainLayout, layerGearLayout, dustContact };`
+)(constant("MODULE"), GEAR_MATH);
+
+const dustMeshes = [];
+const baseLayout = dustApi.baseGearLayout();
+dustMeshes.push([baseLayout.engine, baseLayout.shaft]);
+const coreLayout = dustApi.coreChainLayout();
+for (let i = 1; i < coreLayout.length; i++) {
+  dustMeshes.push([coreLayout[i - 1], coreLayout[i]]);
+}
+for (const layer of LAYERS) {
+  const layout = dustApi.layerGearLayout(layer);
+  dustMeshes.push([layout.sun, layout.planet]);
+  let previous = layout.planet;
+  for (const gear of layout.train) {
+    dustMeshes.push([previous, gear]);
+    previous = gear;
+  }
+  dustMeshes.push([layout.planet, layout.ring]);
+}
+
+const declaredDustMeshes = constant("DUST_MESH_COUNT");
+if (dustMeshes.length !== declaredDustMeshes) {
+  console.error(
+    `the city meshes ${dustMeshes.length} pairs of gears but the page declares ${declaredDustMeshes} dust emitters`
+  );
+  process.exit(1);
+}
+for (const [driver, child] of dustMeshes) {
+  const contact = dustApi.dustContact(driver, child);
+  const driverGap = Math.abs(Math.hypot(contact.x - driver.x, contact.y - driver.y) - driver.r);
+  if (driverGap > 1e-9) {
+    console.error(
+      `the dust of the gears of ${driver.teeth} and ${child.teeth} teeth misses the pitch circle of the first by ${driverGap}`
+    );
+    process.exit(1);
+  }
+  const childGap = Math.abs(Math.hypot(contact.x - child.x, contact.y - child.y) - child.r);
+  if (childGap > 1e-9) {
+    console.error(
+      `the dust of the gears of ${driver.teeth} and ${child.teeth} teeth misses the pitch circle of the second by ${childGap}`
+    );
+    process.exit(1);
+  }
+}
 NODE
 done
 
