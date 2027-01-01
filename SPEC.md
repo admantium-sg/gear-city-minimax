@@ -152,3 +152,6 @@ of the cycle and a button that changes the point of view between the tower and t
 street of a layer. Every button is reachable with the keyboard and carries a label
 that a screen reader can read.
 
+## New Features
+
+- **Dust at the mesh of the gears.** Every one of the fifty-three pairs of meshing gears of the city throws a small cloud of dust where the teeth of the two turn into each other. The cloud is eighteen puffs, born clear of the metal on the outer face of the gear that drives the mesh, so that it is seen at the mesh and never inside the body of a gear. The puffs ride the rim of that driving gear, a little ahead and a little behind the contact point, so the dust turns with the teeth and follows the path of a tooth around the axis of the gear. The drift of the cloud is given in world space, so the dust of the horizontal layers and the dust of the vertical core train both rise up in the city, whatever the plane of their gears.
