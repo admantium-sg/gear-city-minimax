@@ -248,12 +248,14 @@ const materials = {
   deck: new THREE.MeshStandardMaterial({ color: 0x7b828c, metalness: 0.55, roughness: 0.62 })
 };
 
-const RIM_LIGHT_OFFSET = 0.9;
-const RIM_LIGHT_HEIGHT = 0.35;
+const RIM_LIGHT_BEARING_OFFSET = 0.9;
+const RIM_LIGHT_ELEVATION = 0.35;
+const RIM_LIGHT_ANCHOR = new THREE.Vector3(0, 36, 26);
 const rimWorldUp = new THREE.Vector3(0, 1, 0);
 const rimWorldDirection = new THREE.Vector3();
+const rimWorldToViewRotation = new THREE.Quaternion();
 
-const rimLight = {
+const rimLightUniforms = {
   strength: { value: 0 },
   color: { value: new THREE.Color(0xd6e6ff) },
   direction: { value: new THREE.Vector3(0, 0, 1) }
@@ -261,10 +263,11 @@ const rimLight = {
 
 function withRimLight(material) {
   const patched = material.clone();
+  patched.extensions = { derivatives: true };
   patched.onBeforeCompile = (shader) => {
-    shader.uniforms.uRimStrength = rimLight.strength;
-    shader.uniforms.uRimColor = rimLight.color;
-    shader.uniforms.uRimDirection = rimLight.direction;
+    shader.uniforms.uRimStrength = rimLightUniforms.strength;
+    shader.uniforms.uRimColor = rimLightUniforms.color;
+    shader.uniforms.uRimDirection = rimLightUniforms.direction;
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
@@ -276,11 +279,12 @@ uniform vec3 uRimDirection;`
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
-  vec3 rimNormal = normalize(normal);
-  vec3 rimView = normalize(vViewPosition);
-  float rimEdge = pow(1.0 - clamp(dot(rimNormal, rimView), 0.0, 1.0), 2.4);
-  float rimFacing = clamp(dot(rimNormal, uRimDirection) * 0.5 + 0.5, 0.0, 1.0);
-  totalEmissiveRadiance += uRimColor * rimEdge * rimFacing * uRimStrength;`
+  vec3 rimViewNormal = normalize(normal);
+  vec3 rimViewDirection = normalize(vViewPosition);
+  float rimFresnel = pow(1.0 - clamp(dot(rimViewNormal, rimViewDirection), 0.0, 1.0), 4.0);
+  float rimCrease = smoothstep(0.2, 0.7, length(fwidth(rimViewNormal)));
+  float rimFacing = clamp(dot(rimViewNormal, uRimDirection) * 0.5 + 0.5, 0.0, 1.0);
+  totalEmissiveRadiance += uRimColor * rimFresnel * rimCrease * rimFacing * uRimStrength;`
       );
   };
   patched.customProgramCacheKey = () => "gear-rim-light";
@@ -1022,7 +1026,6 @@ function updateSky(time) {
   scene.fog.color.copy(skyUniforms.uHorizon.value);
 
   for (const entry of nightMaterials) entry.material.emissiveIntensity = entry.strength * nightFactor;
-  rimLight.strength.value = 0.05 + 1.95 * nightFactor;
   bloom.strength = 0.16 + 0.85 * nightFactor;
 
   const minutes = Math.floor(hour * 60);
@@ -1031,15 +1034,15 @@ function updateSky(time) {
 }
 
 function updateRimLight() {
-  rimWorldDirection.copy(camera.position).sub(controls.target);
+  rimWorldDirection.copy(RIM_LIGHT_ANCHOR).sub(camera.position);
   rimWorldDirection.y = 0;
   if (rimWorldDirection.lengthSq() < 1e-6) rimWorldDirection.set(0, 0, 1);
-  rimWorldDirection.normalize().applyAxisAngle(rimWorldUp, RIM_LIGHT_OFFSET);
-  rimWorldDirection.y = RIM_LIGHT_HEIGHT;
+  rimWorldDirection.normalize().applyAxisAngle(rimWorldUp, RIM_LIGHT_BEARING_OFFSET);
+  rimWorldDirection.y = RIM_LIGHT_ELEVATION;
   rimWorldDirection.normalize();
-  camera.updateMatrixWorld();
-  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-  rimLight.direction.value.copy(rimWorldDirection).transformDirection(camera.matrixWorldInverse);
+  rimWorldToViewRotation.copy(camera.quaternion).invert();
+  rimLightUniforms.direction.value.copy(rimWorldDirection).applyQuaternion(rimWorldToViewRotation);
+  rimLightUniforms.strength.value = 0.05 + 1.95 * nightFactor;
 }
 
 function updateCity(delta, time) {
