@@ -142,6 +142,8 @@ the user can take it over with the mouse; the button that changes the point of v
 brings it down to the street of a layer, where it rides with the layer as the layer
 turns around the core.
 
+The teeth of the gears carry a rim light: a light that follows the camera and is anchored in a fixed point of the world beside the tower, so that it sweeps over the metal while the camera moves around the city. The rim is a fresnel edge that only stays on the hard edges of the teeth, where the surface turns away from the eye, and its strength follows the cycle of the day: it is weak in the day and strong in the night.
+
 ## The interface
 
 The page carries a small panel in the corner: the name of the city, the hour of the

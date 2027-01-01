@@ -103,6 +103,41 @@ const constant = (name) => {
   return Number(found[1]);
 };
 
+const pageFunction = (name) => {
+  const found = source[1].match(new RegExp(`function ${name}\\([^)]*\\) \\{([\\s\\S]*?)\\n\\}`));
+  if (!found) {
+    console.error(`the page ${page} has no function ${name}`);
+    process.exit(1);
+  }
+  return found[1];
+};
+
+const rimMaterial = pageFunction("withRimLight");
+for (const point of ["#include <common>", "#include <emissivemap_fragment>"]) {
+  if (!new RegExp(`\\.replace\\(\\s*"${point}"`).test(rimMaterial)) {
+    console.error(`the rim light of the page ${page} does not inject at ${point}`);
+    process.exit(1);
+  }
+}
+for (const uniform of ["uRimStrength", "uRimColor", "uRimDirection"]) {
+  if (!rimMaterial.includes(uniform)) {
+    console.error(`the rim light of the page ${page} has no uniform ${uniform}`);
+    process.exit(1);
+  }
+  if (!new RegExp(`uniforms\\.${uniform} = \\w+\\.\\w+;`).test(source[1])) {
+    console.error(`the rim light of the page ${page} does not wire the uniform ${uniform}`);
+    process.exit(1);
+  }
+}
+if (!/totalEmissiveRadiance \+= uRimColor[^;]*uRimStrength/.test(rimMaterial)) {
+  console.error(`the rim light of the page ${page} does not add its term to the emissive radiance`);
+  process.exit(1);
+}
+if (!/\.strength\.value = [^;]*nightFactor/.test(pageFunction("updateRimLight"))) {
+  console.error(`the strength of the rim light of the page ${page} does not follow the cycle`);
+  process.exit(1);
+}
+
 const MODULE = 0.8;
 const CORE_HEIGHT = 80;
 const PLATFORM_INNER_RADIUS = 15;
