@@ -248,6 +248,50 @@ const materials = {
   deck: new THREE.MeshStandardMaterial({ color: 0x7b828c, metalness: 0.55, roughness: 0.62 })
 };
 
+const RIM_LIGHT_OFFSET = 0.9;
+const RIM_LIGHT_HEIGHT = 0.35;
+const rimWorldUp = new THREE.Vector3(0, 1, 0);
+const rimWorldDirection = new THREE.Vector3();
+
+const rimLight = {
+  strength: { value: 0 },
+  color: { value: new THREE.Color(0xd6e6ff) },
+  direction: { value: new THREE.Vector3(0, 0, 1) }
+};
+
+function withRimLight(material) {
+  const patched = material.clone();
+  patched.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimStrength = rimLight.strength;
+    shader.uniforms.uRimColor = rimLight.color;
+    shader.uniforms.uRimDirection = rimLight.direction;
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+uniform float uRimStrength;
+uniform vec3 uRimColor;
+uniform vec3 uRimDirection;`
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+  vec3 rimNormal = normalize(normal);
+  vec3 rimView = normalize(vViewPosition);
+  float rimEdge = pow(1.0 - clamp(dot(rimNormal, rimView), 0.0, 1.0), 2.4);
+  float rimFacing = clamp(dot(rimNormal, uRimDirection) * 0.5 + 0.5, 0.0, 1.0);
+  totalEmissiveRadiance += uRimColor * rimEdge * rimFacing * uRimStrength;`
+      );
+  };
+  patched.customProgramCacheKey = () => "gear-rim-light";
+  return patched;
+}
+
+const gearMaterials = {
+  steel: withRimLight(materials.steel),
+  brass: withRimLight(materials.brass)
+};
+
 function spurShape(teeth) {
   const r = (MODULE * teeth) / 2;
   const rTip = r + MODULE * 0.46;
@@ -694,20 +738,20 @@ for (let i = 0; i < 4; i++) {
 tower.add(shaftFins);
 
 const baseFrame = flatFrame(tower, 0, 2, 0);
-const engineGear = makeGear(baseFrame, { teeth: 12, thickness: 1.3, material: materials.brass, holes: 5, x: -6.4, y: 0 });
-const shaftGear = makeGear(baseFrame, { teeth: 4, thickness: 1.3, material: materials.steel, x: 0, y: 0, parent: engineGear });
+const engineGear = makeGear(baseFrame, { teeth: 12, thickness: 1.3, material: gearMaterials.brass, holes: 5, x: -6.4, y: 0 });
+const shaftGear = makeGear(baseFrame, { teeth: 4, thickness: 1.3, material: gearMaterials.steel, x: 0, y: 0, parent: engineGear });
 const enginePedestal = new THREE.Mesh(new THREE.BoxGeometry(6, 1.6, 6), materials.dark);
 enginePedestal.position.set(-6.4, 0.6, 0);
 enginePedestal.castShadow = true;
 tower.add(enginePedestal);
 
-const baseCrown = crownGear(1.6, 1.1, materials.brass);
+const baseCrown = crownGear(1.6, 1.1, gearMaterials.brass);
 baseCrown.position.y = 4;
 tower.add(baseCrown);
 
 const coreFrame = new THREE.Group();
 tower.add(coreFrame);
-const corePinion = makeGear(coreFrame, { teeth: 6, thickness: 1.0, material: materials.steel, x: -4, y: 4 });
+const corePinion = makeGear(coreFrame, { teeth: 6, thickness: 1.0, material: gearMaterials.steel, x: -4, y: 4 });
 let coreGear = corePinion;
 for (let i = 0; i < 17; i++) {
   const teeth = i % 2 === 0 ? 4 : 6;
@@ -716,14 +760,14 @@ for (let i = 0; i < 17; i++) {
   coreGear = makeGear(coreFrame, {
     teeth,
     thickness: 1.0,
-    material: i % 2 === 0 ? materials.brass : materials.steel,
+    material: i % 2 === 0 ? gearMaterials.brass : gearMaterials.steel,
     x: -4,
     y: coreGear.y + rPrevious + rNext,
     parent: coreGear
   });
 }
 
-const topCrown = crownGear(2.4, 1.1, materials.brass);
+const topCrown = crownGear(2.4, 1.1, gearMaterials.brass);
 topCrown.position.y = 72;
 tower.add(topCrown);
 
@@ -732,7 +776,7 @@ tower.add(elevatorFrame);
 const elevatorPinion = makeGear(elevatorFrame, {
   teeth: ELEVATOR_PINION_TEETH,
   thickness: 1.2,
-  material: materials.steel,
+  material: gearMaterials.steel,
   x: ELEVATOR_PINION_X,
   y: ELEVATOR_PINION_Y
 });
@@ -803,10 +847,10 @@ for (let index = 0; index < LAYERS.length; index++) {
   }
 
   const truss = flatFrame(deck, 0, 3.5, 0);
-  const sunGear = makeGear(truss, { teeth: layer.sun, thickness: 1.2, material: materials.brass, holes: layer.sun > 9 ? 5 : 0 });
-  const planetGear = makeGear(truss, { teeth: layer.planet, thickness: 1.2, material: materials.steel, x: orbit, y: 0, parent: sunGear });
+  const sunGear = makeGear(truss, { teeth: layer.sun, thickness: 1.2, material: gearMaterials.brass, holes: layer.sun > 9 ? 5 : 0 });
+  const planetGear = makeGear(truss, { teeth: layer.planet, thickness: 1.2, material: gearMaterials.steel, x: orbit, y: 0, parent: sunGear });
 
-  const ringGear = new THREE.Mesh(ringGearGeometry(layer.ring, 0.9), materials.steel);
+  const ringGear = new THREE.Mesh(ringGearGeometry(layer.ring, 0.9), gearMaterials.steel);
   ringGear.castShadow = true;
   ringGear.receiveShadow = true;
   flatFrame(tower, 0, layer.y + 3.5, 0).add(ringGear);
@@ -838,7 +882,7 @@ for (let index = 0; index < LAYERS.length; index++) {
     const gear = makeGear(truss, {
       teeth: trainPlan[i].teeth,
       thickness: 0.9,
-      material: i % 2 === 0 ? materials.steel : materials.brass,
+      material: i % 2 === 0 ? gearMaterials.steel : gearMaterials.brass,
       x: trainPlan[i].x,
       y: trainPlan[i].y,
       parent: trainParent
@@ -978,11 +1022,24 @@ function updateSky(time) {
   scene.fog.color.copy(skyUniforms.uHorizon.value);
 
   for (const entry of nightMaterials) entry.material.emissiveIntensity = entry.strength * nightFactor;
+  rimLight.strength.value = 0.05 + 1.95 * nightFactor;
   bloom.strength = 0.16 + 0.85 * nightFactor;
 
   const minutes = Math.floor(hour * 60);
   clockElement.textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
   phaseElement.textContent = phaseName(hour);
+}
+
+function updateRimLight() {
+  rimWorldDirection.copy(camera.position).sub(controls.target);
+  rimWorldDirection.y = 0;
+  if (rimWorldDirection.lengthSq() < 1e-6) rimWorldDirection.set(0, 0, 1);
+  rimWorldDirection.normalize().applyAxisAngle(rimWorldUp, RIM_LIGHT_OFFSET);
+  rimWorldDirection.y = RIM_LIGHT_HEIGHT;
+  rimWorldDirection.normalize();
+  camera.updateMatrixWorld();
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  rimLight.direction.value.copy(rimWorldDirection).transformDirection(camera.matrixWorldInverse);
 }
 
 function updateCity(delta, time) {
@@ -1079,6 +1136,7 @@ function frame() {
     camera.position.copy(goal.position);
     controls.target.copy(goal.target);
   }
+  updateRimLight();
   composer.render();
 }
 renderer.setAnimationLoop(frame);
