@@ -374,6 +374,13 @@ function ringGearGeometry(teeth, thickness) {
   return geometry;
 }
 
+const DUST_PER_MESH = 18;
+const dustEmitters = [];
+
+function registerMeshDust(frame, gear, x, y) {
+  dustEmitters.push({ frame, gear, local: new THREE.Vector3(x, y, 0) });
+}
+
 function makeGear(frame, options) {
   const { teeth, thickness, material, holes = 0, x = 0, y = 0, z = 0, parent = null } = options;
   const gear = {
@@ -397,6 +404,7 @@ function makeGear(frame, options) {
     parent.children.push(gear);
     const theta = Math.atan2(y - parent.y, x - parent.x);
     gear.K = GEAR_MATH.meshPhase(theta, parent.teeth, teeth);
+    registerMeshDust(frame, parent, parent.x + Math.cos(theta) * parent.r, parent.y + Math.sin(theta) * parent.r);
   }
   return gear;
 }
@@ -853,6 +861,7 @@ for (let index = 0; index < LAYERS.length; index++) {
   const truss = flatFrame(deck, 0, 3.5, 0);
   const sunGear = makeGear(truss, { teeth: layer.sun, thickness: 1.2, material: gearMaterials.brass, holes: layer.sun > 9 ? 5 : 0 });
   const planetGear = makeGear(truss, { teeth: layer.planet, thickness: 1.2, material: gearMaterials.steel, x: orbit, y: 0, parent: sunGear });
+  registerMeshDust(truss, planetGear, orbit + rPlanet, 0);
 
   const ringGear = new THREE.Mesh(ringGearGeometry(layer.ring, 0.9), gearMaterials.steel);
   ringGear.castShadow = true;
@@ -946,6 +955,119 @@ for (let index = 0; index < LAYERS.length; index++) {
   }
 
   layers.push({ deck, sunGear, planetGear, ringGear, train, carrierRate: GEAR_MATH.carrierRate(layer.sun, layer.ring), walkers, vehicles, club, streetLamp });
+}
+
+const dustCount = dustEmitters.length * DUST_PER_MESH;
+const dustPositions = new Float32Array(dustCount * 3);
+const dustAlphas = new Float32Array(dustCount);
+const dustSizes = new Float32Array(dustCount);
+const dustEmitterIndex = new Int32Array(dustCount);
+const dustAngle = new Float32Array(dustCount);
+const dustRadius = new Float32Array(dustCount);
+const dustHeight = new Float32Array(dustCount);
+const dustPhase = new Float32Array(dustCount);
+const dustRandom = random(4271);
+for (let emitter = 0; emitter < dustEmitters.length; emitter++) {
+  for (let k = 0; k < DUST_PER_MESH; k++) {
+    const i = emitter * DUST_PER_MESH + k;
+    dustEmitterIndex[i] = emitter;
+    dustAngle[i] = dustRandom() * Math.PI * 2;
+    dustRadius[i] = 0.1 + dustRandom() * 0.8;
+    dustHeight[i] = (dustRandom() - 0.5) * 0.5;
+    dustPhase[i] = dustRandom() * Math.PI * 2;
+    dustSizes[i] = 0.5 + dustRandom() * 0.8;
+  }
+}
+
+function dustSprite() {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext("2d");
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, "rgba(255,255,255,0.95)");
+  gradient.addColorStop(0.45, "rgba(255,255,255,0.5)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+const dustGeometry = new THREE.BufferGeometry();
+dustGeometry.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3));
+dustGeometry.setAttribute("aAlpha", new THREE.BufferAttribute(dustAlphas, 1));
+dustGeometry.setAttribute("aSize", new THREE.BufferAttribute(dustSizes, 1));
+
+const dustMaterial = new THREE.ShaderMaterial({
+  uniforms: {
+    uMap: { value: dustSprite() },
+    uScale: { value: renderer.domElement.height * 0.5 },
+    uColor: { value: new THREE.Color(0xa89878) },
+    uOpacity: { value: 1 },
+    uFogColor: { value: new THREE.Color(0x9fc0e0) },
+    uFogNear: { value: scene.fog.near },
+    uFogFar: { value: scene.fog.far }
+  },
+  transparent: true,
+  depthWrite: false,
+  vertexShader: `
+    uniform float uScale;
+    uniform float uFogNear;
+    uniform float uFogFar;
+    attribute float aAlpha;
+    attribute float aSize;
+    varying float vAlpha;
+    varying float vFog;
+    void main() {
+      vAlpha = aAlpha;
+      vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+      vFog = smoothstep(uFogNear, uFogFar, -mvPosition.z);
+      gl_PointSize = min(aSize * uScale / max(-mvPosition.z, 0.001), 64.0);
+      gl_Position = projectionMatrix * mvPosition;
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D uMap;
+    uniform vec3 uColor;
+    uniform float uOpacity;
+    uniform vec3 uFogColor;
+    varying float vAlpha;
+    varying float vFog;
+    void main() {
+      float alpha = texture2D(uMap, gl_PointCoord).a * vAlpha * uOpacity;
+      if (alpha < 0.01) discard;
+      gl_FragColor = vec4(mix(uColor, uFogColor, vFog), alpha);
+    }
+  `
+});
+const dust = new THREE.Points(dustGeometry, dustMaterial);
+dust.frustumCulled = false;
+scene.add(dust);
+
+const dustPosition = new THREE.Vector3();
+
+function updateDust(time) {
+  scene.updateMatrixWorld();
+  for (let i = 0; i < dustCount; i++) {
+    const emitter = dustEmitters[dustEmitterIndex[i]];
+    const angle = dustAngle[i] + emitter.gear.angle;
+    const radius = dustRadius[i] * (1 + 0.14 * Math.sin(time * 1.6 + dustPhase[i]));
+    const drift = dustHeight[i] + 0.22 * Math.sin(time * 0.9 + dustPhase[i] * 1.7);
+    dustPosition.set(
+      emitter.local.x + Math.cos(angle) * radius,
+      emitter.local.y + Math.sin(angle) * radius,
+      drift
+    );
+    dustPosition.applyMatrix4(emitter.frame.matrixWorld);
+    dustPositions[i * 3] = dustPosition.x;
+    dustPositions[i * 3 + 1] = dustPosition.y;
+    dustPositions[i * 3 + 2] = dustPosition.z;
+    dustAlphas[i] = 0.55 * (0.55 + 0.45 * Math.sin(time * 2.1 + dustPhase[i]));
+  }
+  dustGeometry.attributes.position.needsUpdate = true;
+  dustGeometry.attributes.aAlpha.needsUpdate = true;
+  dustMaterial.uniforms.uOpacity.value = 0.3 + 0.7 * (1 - nightFactor);
+  dustMaterial.uniforms.uFogColor.value.copy(scene.fog.color);
 }
 
 const clock = new THREE.Clock();
@@ -1124,6 +1246,7 @@ function frame() {
   updateMachine(elapsed);
   updateCity(running ? delta : 0, elapsed);
   updateSky(cycleTime);
+  updateDust(elapsed);
   const goal = view === "street" ? updateStreetGoal() : views.tower;
   controls.update();
   if (moving) {
@@ -1146,6 +1269,7 @@ renderer.setAnimationLoop(frame);
 
 window.gearCity = {
   layers,
+  dust,
   car,
   rackGroup,
   elevatorPinion,
@@ -1163,6 +1287,7 @@ window.addEventListener("resize", () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
+  dustMaterial.uniforms.uScale.value = renderer.domElement.height * 0.5;
 });
 
 const runButton = document.getElementById("run");
