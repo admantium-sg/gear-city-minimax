@@ -325,6 +325,60 @@ for (const [driver, child] of dustMeshes) {
     process.exit(1);
   }
 }
+
+const starCount = constant("STAR_COUNT");
+const starBandShare = constant("STAR_BAND_SHARE");
+const starBandSpread = constant("STAR_BAND_SPREAD");
+if (!(starCount > 0)) {
+  console.error(`the page ${page} declares no star`);
+  process.exit(1);
+}
+if (!(starBandShare > 0 && starBandShare < 1)) {
+  console.error(`the share of the star band of the page ${page} is no share`);
+  process.exit(1);
+}
+if (!(starBandSpread > 0)) {
+  console.error(`the page ${page} declares no spread for the star band`);
+  process.exit(1);
+}
+if (!/setAttribute\("aTint", new THREE\.BufferAttribute\(starTints, 3\)\)/.test(source[1])) {
+  console.error(`the page ${page} does not set the tint of the stars with three components`);
+  process.exit(1);
+}
+if (!/attribute vec3 aTint;/.test(source[1])) {
+  console.error(`the shader of the stars of the page ${page} does not read the tint as a vec3`);
+  process.exit(1);
+}
+if (!/1\.0 - smoothstep\([\d.]+, [\d.]+, distanceToCenter\)/.test(source[1])) {
+  console.error(`the shader of the stars of the page ${page} does not ramp the core and the halo upwards`);
+  process.exit(1);
+}
+const fadeSource = source[1].match(/starMaterial\.uniforms\.uOpacity\.value = (smooth\([^;]*\));/);
+if (!fadeSource || !/elevation/.test(fadeSource[1])) {
+  console.error(`the opacity of the stars of the page ${page} does not follow the elevation of the cycle`);
+  process.exit(1);
+}
+const smoothApi = new Function(`${extractFunction("smooth")}\nreturn smooth;`)();
+const phaseApi = new Function(`${extractFunction("phaseName")}\nreturn phaseName;`)();
+const fade = new Function("smooth", "elevation", `return ${fadeSource[1]};`);
+const nightElevation = Math.sin(((0 - 6) / 12) * Math.PI);
+const dayElevation = Math.sin(((12 - 6) / 12) * Math.PI);
+if (phaseApi(0) !== "night") {
+  console.error(`the phase of the cycle of the page ${page} is no night at midnight`);
+  process.exit(1);
+}
+if (phaseApi(12) !== "day") {
+  console.error(`the phase of the cycle of the page ${page} is no day at noon`);
+  process.exit(1);
+}
+if (Math.abs(fade(smoothApi, nightElevation) - 1) > 1e-9) {
+  console.error(`the stars of the page ${page} do not shine at night`);
+  process.exit(1);
+}
+if (Math.abs(fade(smoothApi, dayElevation)) > 1e-9) {
+  console.error(`the stars of the page ${page} do not go out in the day`);
+  process.exit(1);
+}
 NODE
 done
 

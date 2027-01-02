@@ -233,11 +233,15 @@ for (let i = 0; i < STAR_COUNT; i++) {
   let y;
   let z;
   if (starRandom() < STAR_BAND_SHARE) {
-    const angle = starRandom() * Math.PI * 2;
-    const spread = (starRandom() - 0.5) * STAR_BAND_SPREAD;
-    x = Math.cos(angle);
-    y = spread * Math.cos(STAR_BAND_TILT) - Math.sin(angle) * Math.sin(STAR_BAND_TILT);
-    z = spread * Math.sin(STAR_BAND_TILT) + Math.sin(angle) * Math.cos(STAR_BAND_TILT);
+    let bandHeight;
+    do {
+      const angle = starRandom() * Math.PI * 2;
+      const spread = (starRandom() - 0.5) * STAR_BAND_SPREAD;
+      x = Math.cos(angle);
+      bandHeight = spread * Math.cos(STAR_BAND_TILT) - Math.sin(angle) * Math.sin(STAR_BAND_TILT);
+      z = spread * Math.sin(STAR_BAND_TILT) + Math.sin(angle) * Math.cos(STAR_BAND_TILT);
+    } while (bandHeight < 0);
+    y = bandHeight;
   } else {
     const azimuth = starRandom() * Math.PI * 2;
     const height = starRandom();
@@ -246,7 +250,6 @@ for (let i = 0; i < STAR_COUNT; i++) {
     y = height;
     z = Math.sin(azimuth) * radius;
   }
-  if (y < 0) y = -y;
   const length = Math.hypot(x, y, z);
   x /= length;
   y /= length;
@@ -276,7 +279,7 @@ const starMaterial = new THREE.ShaderMaterial({
   blending: THREE.AdditiveBlending,
   vertexShader: `
     attribute float aMagnitude;
-    attribute float aTint;
+    attribute vec3 aTint;
     attribute float aPhase;
     uniform float uOpacity;
     uniform float uTime;
@@ -296,8 +299,8 @@ const starMaterial = new THREE.ShaderMaterial({
     varying float vAlpha;
     void main() {
       float distanceToCenter = length(gl_PointCoord - vec2(0.5));
-      float core = smoothstep(0.5, 0.12, distanceToCenter);
-      float halo = pow(smoothstep(0.5, 0.0, distanceToCenter), 3.0);
+      float core = 1.0 - smoothstep(0.12, 0.5, distanceToCenter);
+      float halo = pow(1.0 - smoothstep(0.0, 0.5, distanceToCenter), 3.0);
       float alpha = (core * 0.9 + halo * 0.45) * vAlpha;
       if (alpha < 0.01) discard;
       gl_FragColor = vec4(vTint, alpha);
