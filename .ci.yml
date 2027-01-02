@@ -1,4 +1,4 @@
-ci-gate: local
+ci: local
 git:
   repo: github.com/admantium-sg/gear-city-minimax
 deployment: github-pages
