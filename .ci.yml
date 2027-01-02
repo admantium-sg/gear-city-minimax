@@ -2,4 +2,5 @@ ci-gate: local
 git:
   repo: github.com/admantium-sg/gear-city-minimax
 deployment: github-pages
-production-domain: https://admantium-sg.github.io/gear-city-minimax/
+production:
+  domain: https://admantium-sg.github.io/gear-city-minimax/
